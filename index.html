@@ -546,8 +546,36 @@ function App({ init }) {
       h("option", { value: "kont" }, "Kontenjan (çok→az)"),
       h("option", { value: "il" }, "İl (A→Z)")));
 
+  // Mobil: kart görünümü (md altı), masaüstü: tablo (md ve üzeri)
+  const mobileCards = h("div", { className: "md:hidden divide-y divide-slate-100" },
+    pageRows.map(r => {
+      const added = liste.includes(r.id);
+      const diffTxt = r.diff == null ? "—" : (r.diff > 0 ? "+" : "") + fmt(r.diff);
+      const diffCls = r.diff == null ? "text-slate-500" : r.diff >= 0 ? "text-emerald-600" : "text-rose-600";
+      return h("div", { key: r.id, className: "p-4 space-y-2.5" },
+        h("div", { className: "flex items-start justify-between gap-3" },
+          h("div", { className: "font-semibold text-sm leading-snug" }, r.kurum),
+          h("button", {
+            disabled: added || liste.length >= MAX_LIST,
+            onClick: () => addToList(r.id),
+            className: `shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-xl shadow-sm ${added ? "bg-emerald-100 text-emerald-700" : "bg-gradient-to-br from-indigo-500 to-violet-600 text-white disabled:opacity-40"}`,
+            "aria-label": added ? "Listede" : "Listeye ekle"
+          }, h(Icon, { name: added ? "check" : "plus", size: 16 }))),
+        h("div", { className: "flex flex-wrap items-center gap-2 text-xs" },
+          h(Badge, { e: r.e, short: true }),
+          h("span", { className: "font-bold text-indigo-700 tabular-nums" }, Math.round(r.skor * 100) + "%"),
+          h("span", { className: "text-slate-500" }, `${r.unvan} · ${r.il}`)),
+        h("div", { className: "grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-600 tabular-nums" },
+          h("span", null, `ÖSYM: ${r.osym}`),
+          h("span", null, `SB: ${r.sb}`),
+          h("span", null, `Kontenjan: ${r.kont}`),
+          h("span", null, `Taban: ${fmt(r.taban)}`),
+          h("span", { className: "font-semibold " + diffCls }, `Fark: ${diffTxt}`)));
+    }));
+
   const tableCard = h("div", { className: "bg-white rounded-2xl shadow-lg overflow-hidden" },
-    h("div", { className: "overflow-x-auto" },
+    mobileCards,
+    h("div", { className: "hidden md:block overflow-x-auto" },
       h("table", { className: "w-full text-left min-w-[1000px]" },
         h("thead", { className: "bg-gradient-to-r from-indigo-50 to-violet-50 border-b border-indigo-100" },
           h("tr", null,
