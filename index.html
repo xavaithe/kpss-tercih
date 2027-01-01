@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KPSS Memur Atama & Tercih Robotu</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 via-slate-50 to-teal-50 min-h-screen text-slate-800">
+<div id="root"></div>
+<script>
+window.onerror = (m, s, l) => {
+  const r = document.getElementById("root");
+  if (r && !r.hasChildNodes()) r.innerHTML = '<pre class="p-6 text-sm text-rose-700 whitespace-pre-wrap">Hata: ' + String(m) + ' (satır ' + l + ')</pre>';
+};
+const h = React.createElement;
+const { useState, useEffect, useRef } = React;
+
+/* ---------- İKONLAR ---------- */
+const PATHS = {
+  plus: "M12 5v14M5 12h14",
+  up: "M12 19V5M5 12l7-7 7 7",
+  down: "M12 5v14M19 12l-7 7-7-7",
+  trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14",
+  copy: "M8 4h11v13H8zM4 8v12h11",
+  check: "M5 12l5 5L20 7",
+  sparkles: "M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z",
+  alert: "M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z",
+  search: "M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  map: "M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14",
+  award: "M12 15a6 6 0 100-12 6 6 0 000 12zM8.2 13.5L7 21l5-2 5 2-1.2-7.5",
+  users: "M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8",
+  target: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 18a6 6 0 100-12 6 6 0 000 12zM12 14a2 2 0 100-4 2 2 0 000 4z",
+  upload: "M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12",
+  pin: "M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11zM12 12a2 2 0 100-4 2 2 0 000 4z"
+};
+const Icon = ({ name, size = 16, className = "" }) =>
+  h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", className },
+    h("path", { d: PATHS[name] }));
+
+/* ---------- SABİTLER ---------- */
+const NIT = {
+  "4001": "Herhangi bir lisans", "3001": "Herhangi bir ön lisans", "2001": "Herhangi bir ortaöğretim",
+  "4597": "Büro Personeli", "4148": "Çocuk Gelişimcisi", "4601": "Dil ve Konuşma Terapisti",
+  "4797": "Diyetisyen", "4603": "EBE", "4605": "Hemşire", "4587": "Fizyoterapist",
+  "7336": "Klinik Psikolog", "4131": "Psikolog", "4177": "Sosyal Çalışmacı"
+};
+const TURLER = ["Farketmez", "Hastane", "Aile / Toplum Sağlığı", "Sağlık Müdürlüğü", "Diğer"];
+const STRATEJI = {
+  guvenli: { ad: "Güvenli", aciklama: "Puanıma uygun, kesin yerleşmek istiyorum", w: { wGuv: 5, wKont: 1, wSehir: 2, wKurum: 1 }, renk: "from-emerald-500 to-teal-500" },
+  dengeli: { ad: "Dengeli", aciklama: "Hem yerleşme şansı hem de kadro sayısı", w: { wGuv: 3, wKont: 2, wSehir: 2, wKurum: 1 }, renk: "from-indigo-500 to-violet-500" },
+  kontenjan: { ad: "Kadro sayısı", aciklama: "Çok kişiye açık kadroları öne al", w: { wGuv: 1, wKont: 5, wSehir: 2, wKurum: 1 }, renk: "from-amber-500 to-orange-500" }
+};
+// Taban puanlar kaynakta yok: aşağıdaki değerler ÖRNEK/TAHMİNİDİR.
+const BASE = { 4597: 78.2, 4148: 80.4, 4601: 82.3, 4797: 79.6, 4603: 77.6, 4605: 79.1, 4587: 80.9, 7336: 85.2, 4131: 83.4, 4177: 80.7 };
+const ILOFF = { "İstanbul": 3.5, "Ankara": 2.8, "İzmir": 2, "Bursa": 1.5, "Kocaeli": 1.5, "Sakarya": 1.2, "Tekirdağ": 1, "Antalya": 1, "Adana": 0.6, "Konya": 0.3,
+  "Rize": -0.2, "Trabzon": -0.2, "Ordu": -0.4, "Şanlıurfa": -0.6, "Adıyaman": -0.4, "Bayburt": -0.6, "Kırşehir": -0.6, "Kırklareli": -0.3, "Kütahya": -0.3, "Düzce": -0.3,
+  "Bingöl": -1, "Muş": -1, "Hakkari": -1, "Şırnak": -1, "Ağrı": -1, "Siirt": -1, "Bitlis": -1, "Van": -1, "Kars": -1, "Ardahan": -1, "Iğdır": -1 };
+
+function turOf(k) {
+  const u = String(k).toLocaleUpperCase("tr");
+  if (/HASTANE/.test(u)) return "Hastane";
+  if (/AİLE|TOPLUM SAĞLIĞI|TSM|ASM/.test(u)) return "Aile / Toplum Sağlığı";
+  if (/SAĞLIK MÜDÜRLÜĞÜ|İL SAĞLIK/.test(u)) return "Sağlık Müdürlüğü";
+  return "Diğer";
+}
+
+const DATA = [];
+function add(osym, sb, kurum, unvan, il, kont, n1, n2, aile) {
+  const base = BASE[n1] ?? 79;
+  const off = ILOFF[il] ?? 0;
+  const v = ((osym % 7) - 3) * 0.25;
+  const taban = Math.round((base + off + v) * 100) / 100;
+  DATA.push({
+    id: osym, osym, sb, kurum, unvan, il, kont, n1, n2: n2 || null, tur: turOf(kurum),
+    acik: aile ? "Aile hekimliği birimi" : "",
+    taban, tavan: Math.round((taban + 1.8) * 100) / 100
+  });
+}
+
+/* ---- Örnek veri (lisans.csv yüklenemezse kullanılır) ---- */
+add(303010101, "205317", "SB Adana Karşıyaka Devlet Hastanesi", "Büro Personeli", "Adana", 15, 4597);
+add(303010108, "600175", "SB Saimbeyli Şehit Uzman Çavuş Adem Ambarcı İlçe Devlet Hastanesi", "Büro Personeli", "Adana", 1, 4597);
+add(303010115, "104493", "SB Adana 5 Ocak Devlet Hastanesi", "Büro Personeli", "Adana", 5, 4597);
+add(303010122, "732081", "Yüreğir İlçe Sağlık Müdürlüğü", "Çocuk Gelişimcisi", "Adana", 1, 4148);
+add(303010129, "732076", "Seyhan İlçe Sağlık Müdürlüğü", "Çocuk Gelişimcisi", "Adana", 1, 4148);
+add(303010136, "6282", "SB Yüreğir Devlet Hastanesi", "Dil ve Konuşma Terapisti", "Adana", 1, 4601, 7332);
+add(303010143, "6289", "SB Dr. Ekrem Tok Ruh Sağlığı ve Hastalıkları Hastanesi", "Dil ve Konuşma Terapisti", "Adana", 1, 4601, 7332);
+add(303010150, "732078", "Kozan İlçe Sağlık Müdürlüğü", "Diyetisyen", "Adana", 1, 4797);
+add(303010157, "732076", "Seyhan İlçe Sağlık Müdürlüğü", "EBE", "Adana", 1, 4603);
+add(303010164, "732079", "Sarıçam İlçe Sağlık Müdürlüğü", "EBE", "Adana", 1, 4603);
+add(303010171, "732082", "Ceyhan İlçe Sağlık Müdürlüğü", "EBE", "Adana", 1, 4603);
+add(303010178, "732081", "Yüreğir İlçe Sağlık Müdürlüğü", "EBE", "Adana", 1, 4603);
+add(303010185, "732078", "Kozan İlçe Sağlık Müdürlüğü", "EBE", "Adana", 1, 4603);
+add(303010192, "97822", "Saimbeyli Çatak ASM – Saimbeyli 6 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010199, "97821", "Aladağ ASM – Aladağ 1 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010206, "97821", "Aladağ Merkez ASM – Aladağ 6 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010213, "97821", "Aladağ Merkez ASM – Aladağ 4 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010220, "309582", "Pozantı TSM – Pozantı 006 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010227, "732082", "Ceyhan Mustafabeyli ASM – Ceyhan 42 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010234, "732076", "Seyhan Meydan ASM – Seyhan 114 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010241, "732076", "Seyhan M. Yusuf Televi ASM – Seyhan 108 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010248, "732076", "Seyhan İlçe SM – Seyhan 165 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010255, "732076", "Seyhan Sucuzade ASM – Seyhan 169 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010262, "732076", "Seyhan M. Yusuf Televi ASM – Seyhan 109 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010269, "732081", "Yüreğir 19 Mayıs ASM – Yüreğir 116 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010276, "732076", "Seyhan M. Yusuf Televi ASM – Seyhan 107 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010283, "732081", "Yüreğir Köprülü Kışla ASM – Yüreğir 150 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010290, "732081", "Yüreğir 19 Mayıs ASM – Yüreğir 57 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010297, "732076", "Seyhan Gülbahçesi 2 nolu ASM – Seyhan 73 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010304, "732078", "Kozan Elif Hasan Bayram ASM – Kozan 50 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010311, "732082", "Ceyhan Hürriyet ASM – Ceyhan 20 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010318, "732076", "Seyhan Sucuzade ASM – Seyhan 170 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010325, "309579", "Tufanbeyli TSM – Tufanbeyli 006 nolu Aile Hekimliği Birimi", "EBE", "Adana", 1, 4603, null, true);
+add(303010332, "732080", "Çukurova İlçe Sağlık Müdürlüğü", "Fizyoterapist", "Adana", 1, 4587);
+add(303010339, "732079", "Sarıçam İlçe Sağlık Müdürlüğü", "Fizyoterapist", "Adana", 1, 4587);
+add(303010346, "625541", "SB Adana Şehir Hastanesi", "Hemşire", "Adana", 2, 4605);
+add(303010353, "14616", "SB Tufanbeyli Devlet Hastanesi", "Hemşire", "Adana", 2, 4605);
+add(303010360, "732080", "Çukurova İlçe Sağlık Müdürlüğü", "Klinik Psikolog", "Adana", 1, 7336);
+add(303010367, "732078", "Kozan İlçe Sağlık Müdürlüğü", "Klinik Psikolog", "Adana", 1, 7336);
+add(303010374, "732079", "Sarıçam İlçe Sağlık Müdürlüğü", "Psikolog", "Adana", 1, 4131);
+add(303010381, "732076", "Seyhan İlçe Sağlık Müdürlüğü", "Sosyal Çalışmacı", "Adana", 1, 4177);
+add(303010388, "6183", "Adıyaman İl Sağlık Müdürlüğü", "Büro Personeli", "Adıyaman", 3, 4597);
+add(303010395, "799566", "SB Gerger İlçe Devlet Hastanesi", "Büro Personeli", "Adıyaman", 1, 4597);
+add(303010402, "196626", "SB Tut İlçe Devlet Hastanesi", "Büro Personeli", "Adıyaman", 1, 4597);
+add(303010409, "114104", "SB Kahta Ağız ve Diş Sağlığı Merkezi", "Büro Personeli", "Adıyaman", 2, 4597);
+add(303010416, "711798", "SB Sincik İlçe Devlet Hastanesi", "Büro Personeli", "Adıyaman", 1, 4597);
+add(303010423, "727977", "SB Adıyaman Eğitim ve Araştırma Hastanesi", "Büro Personeli", "Adıyaman", 4, 4597);
+add(303010430, "732085", "Gölbaşı İlçe Sağlık Müdürlüğü", "Çocuk Gelişimcisi", "Adıyaman", 1, 4148);
+add(303010437, "188152", "Çelikhan Toplum Sağlığı Merkezi", "EBE", "Adıyaman", 1, 4603);
+add(303010444, "188149", "Adıyaman Merkez Toplum Sağlığı Merkezi", "EBE", "Adıyaman", 1, 4603);
+add(303010451, "188162", "Gerger Toplum Sağlığı Merkezi", "EBE", "Adıyaman", 1, 4603);
+add(303010458, "732084", "Besni İlçe Sağlık Müdürlüğü", "EBE", "Adıyaman", 1, 4603);
+add(303010465, "732086", "Kahta İlçe Sağlık Müdürlüğü", "EBE", "Adıyaman", 1, 4603);
+add(303010472, "97823", "Tut Toplum Sağlığı Merkezi", "EBE", "Adıyaman", 1, 4603);
+add(303010479, "188166", "Sincik Toplum Sağlığı Merkezi", "EBE", "Adıyaman", 1, 4603);
+add(303010486, "97824", "Samsat Toplum Sağlığı Merkezi", "EBE", "Adıyaman", 1, 4603);
+add(303010493, "188162", "Gerger Gölyurt ASM – Gerger 4 nolu Aile Hekimliği Birimi", "EBE", "Adıyaman", 1, 4603, null, true);
+add(303010500, "732084", "Besni Suvarlı ASM – Besni 19 nolu Aile Hekimliği Birimi", "EBE", "Adıyaman", 1, 4603, null, true);
+add(303010507, "188162", "Gerger Güngörmüş ASM – Gerger 5 nolu Aile Hekimliği Birimi", "EBE", "Adıyaman", 1, 4603, null, true);
+add(303010514, "732084", "Besni Sarıkaya ASM – Besni 17 nolu Aile Hekimliği Birimi", "EBE", "Adıyaman", 1, 4603, null, true);
+add(303010521, "732084", "Besni Üçgöz ASM – Besni 22 nolu Aile Hekimliği Birimi", "EBE", "Adıyaman", 1, 4603, null, true);
+add(303010528, "732085", "Gölbaşı ASM – Gölbaşı 18 nolu Aile Hekimliği Birimi", "EBE", "Adıyaman", 1, 4603, null, true);
+add(303010535, "727977", "SB Adıyaman Eğitim ve Araştırma Hastanesi", "Hemşire", "Adıyaman", 31, 4605);
+add(303010542, "732085", "Gölbaşı İlçe Sağlık Müdürlüğü", "Klinik Psikolog", "Adıyaman", 1, 7336);
+add(303010549, "727977", "SB Adıyaman Eğitim ve Araştırma Hastanesi", "Klinik Psikolog", "Adıyaman", 1, 7336);
+add(303010556, "9365", "SB İscehisar Karamehmet Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010563, "6042", "SB Sandıklı Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010570, "6108", "SB Çay Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010577, "6083", "SB Dinar Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010584, "6055", "SB Emirdağ Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010591, "6099", "SB Bolvadin Dr. Halil İbrahim Özsoy Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010598, "12726", "SB Afyonkarahisar Ağız ve Diş Sağlığı Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010605, "384521", "SB Bayat Dr. Mete Tan İlçe Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010612, "413666", "SB Çobanlar İlçe Devlet Hastanesi", "Büro Personeli", "Afyonkarahisar", 1, 4597);
+add(303010619, "732094", "Emirdağ İlçe Sağlık Müdürlüğü", "Çocuk Gelişimcisi", "Afyonkarahisar", 1, 4148);
+add(303010626, "6055", "SB Emirdağ Devlet Hastanesi", "Çocuk Gelişimcisi", "Afyonkarahisar", 1, 4148);
+add(303010633, "439043", "Afyonkarahisar Merkez TSM", "Çocuk Gelişimcisi", "Afyonkarahisar", 1, 4148);
+add(303010640, "6150", "SB Afyonkarahisar Devlet Hastanesi", "Dil ve Konuşma Terapisti", "Afyonkarahisar", 1, 4601, 7332);
+add(303010647, "5996", "SB Şuhut Devlet Hastanesi", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010654, "439043", "Afyonkarahisar Merkez TSM", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010661, "97827", "Sultandağı TSM", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010668, "732090", "Şuhut İlçe Sağlık Müdürlüğü", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010675, "797636", "SB Dazkırı İlçe Devlet Hastanesi", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010682, "97831", "Bayat TSM", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010689, "197842", "SB Haydarlı İlçe Devlet Hastanesi", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010696, "97832", "İhsaniye TSM", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010703, "97826", "Çobanlar TSM", "EBE", "Afyonkarahisar", 1, 4603);
+add(303010710, "439043", "Afyonkarahisar Merkez Büyükkalecik ASM – 052 nolu Aile Hekimliği Birimi", "EBE", "Afyonkarahisar", 1, 4603, null, true);
+add(303010717, "732090", "Şuhut Balçıkhisar ASM – Şuhut 010 nolu Aile Hekimliği Birimi", "EBE", "Afyonkarahisar", 1, 4603, null, true);
+add(303010724, "732093", "Dinar Tatarlı ASM – Dinar 011 nolu Aile Hekimliği Birimi", "EBE", "Afyonkarahisar", 1, 4603, null, true);
+add(303010731, "732093", "Dinar Haydarlı ASM – Dinar 017 nolu Aile Hekimliği Birimi", "EBE", "Afyonkarahisar", 1, 4603, null, true);
+add(303010738, "439082", "İscehisar Karaağaç ASM – İscehisar 009 nolu Aile Hekimliği Birimi", "EBE", "Afyonkarahisar", 1, 4603, null, true);
+
+/* ---- Hemşirelik il toplamları (ekran görüntüsü, nitelik 4605) ---- */
+const HEM = [["İstanbul",3825],["Ankara",1573],["Sakarya",840],["Rize",785],["Bursa",522],["Trabzon",420],["Şanlıurfa",392],["İzmir",385],["Ordu",358],["Bingöl",225],["Tekirdağ",172],["Konya",169],["Kahramanmaraş",155],["Siirt",155],["Kocaeli",152],["Erzurum",117],["Muş",100],["Aydın",98],["Manisa",68],["Sivas",68],["Samsun",64],["Kırşehir",58],["Şırnak",56],["Bayburt",50],["Hakkari",43],["Kırklareli",32],["Düzce",31],["Ağrı",30],["Kütahya",30],["Yozgat",27],["Gümüşhane",25],["Edirne",20],["Kastamonu",20],["Osmaniye",18],["Kayseri",13],["Ardahan",12],["Antalya",11],["Kars",11],["Artvin",10],["Burdur",10],["Gaziantep",6]];
+HEM.forEach(([il, k], i) => add(900001 + i, "İL", "İl geneli toplam (Hemşirelik)", "Hemşire", il, k, 4605));
+
+let SEHIRLER = [], UNVANLAR = [], BY_ID = {};
+function rebuildIndex() {
+  SEHIRLER = [...new Set(DATA.map(r => r.il))].sort((a, b) => a.localeCompare(b, "tr"));
+  UNVANLAR = [...new Set(DATA.map(r => r.unvan))].sort((a, b) => a.localeCompare(b, "tr"));
+  BY_ID = Object.fromEntries(DATA.map(r => [r.id, r]));
+}
+rebuildIndex();
+const MAX_LIST = 30;
+const PAGE = 40;
+let CSV_INFO = null; // lisans.csv'den okunan kadro sayısı
+
+const ET = {
+  yuksek: { label: "Yüksek İhtimal", short: "Yüksek", cls: "bg-emerald-100 text-emerald-800 ring-emerald-300", dot: "bg-emerald-500", rank: 0 },
+  ideal: { label: "İdeal / Dengeli", short: "İdeal", cls: "bg-sky-100 text-sky-800 ring-sky-300", dot: "bg-sky-500", rank: 1 },
+  surpriz: { label: "Sürpriz / Ölü Tercih Riski", short: "Sürpriz", cls: "bg-amber-100 text-amber-800 ring-amber-300", dot: "bg-amber-500", rank: 2 },
+  dusuk: { label: "Çok Düşük İhtimal", short: "Düşük", cls: "bg-rose-100 text-rose-800 ring-rose-300", dot: "bg-rose-500", rank: 3 }
+};
+function etiket(diff) {
+  if (diff >= 1.5) return "yuksek";
+  if (diff >= -0.5) return "ideal";
+  if (diff >= -2.5) return "surpriz";
+  return "dusuk";
+}
+const clamp = x => Math.max(0, Math.min(1, x));
+// Robot skoru: seçilen stratejinin ağırlıklarının ortalaması (0–1)
+function scoreOf(r, P) {
+  let s = 0, w = 0;
+  const put = (weight, val) => { if (weight > 0) { s += weight * val; w += weight; } };
+  if (P.ok && r.diff != null) put(P.w.wGuv, clamp((r.diff + 2.5) / 4));
+  put(P.w.wKont, clamp(r.kont / 10));
+  if (P.sehirler.length) {
+    const idx = P.sehirler.indexOf(r.il);
+    put(P.w.wSehir, idx < 0 ? 0 : (P.sehirler.length - idx) / P.sehirler.length);
+  }
+  if (P.kurumTur !== "Farketmez") put(P.w.wKurum, r.tur === P.kurumTur ? 1 : 0);
+  return w ? s / w : 0;
+}
+const fmt = n => n.toFixed(2).replace(".", ",");
+
+/* ---------- CSV ---------- */
+function tc(s) {
+  return String(s || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("tr")
+    .replace(/(^|[\s-])(\S)/g, (m, p, c) => p + c.toLocaleUpperCase("tr"));
+}
+function parseCsv(text) {
+  const rows = [];
+  let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { f += '"'; i++; } else q = false;
+      } else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ";") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(f); rows.push(row); row = []; f = "";
+    } else f += c;
+  }
+  if (f.length || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+function importCsv(text) {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ""));
+  const hi = rows.findIndex(r => (r[0] || "").trim() === "ÖSYM KODU");
+  if (hi < 0) throw new Error('"ÖSYM KODU" başlığı bulunamadı.');
+  const H = rows[hi].map(x => x.trim());
+  const col = n => H.indexOf(n);
+  const cO = col("ÖSYM KODU"), cS = col("SB KODU"), cK = col("KURUM ADI"), cU = col("POZİSYON ÜNVANI"), cI = col("İL ADI"), cP = col("POZİSYON SAYISI"), c1 = col("1"), c2 = col("2");
+  if ([cO, cK, cU, cI, cP, c1].some(x => x < 0)) throw new Error("Gerekli sütunlar eksik.");
+  DATA.length = 0;
+  let n = 0;
+  for (const r of rows.slice(hi + 1)) {
+    const osym = parseInt(r[cO], 10);
+    const n1 = parseInt(r[c1], 10);
+    if (isNaN(osym) || isNaN(n1)) continue;
+    const kurum = (r[cK] || "").replace(/\s+/g, " ").trim();
+    const aile = /AİLE HEKİMLİĞİ/.test(kurum.toLocaleUpperCase("tr"));
+    const n2 = c2 >= 0 ? parseInt(r[c2], 10) : NaN;
+    const kont = parseInt(r[cP], 10) || 0;
+    add(osym, (r[cS] || "").trim(), kurum, tc(r[cU]), tc(r[cI]), kont, n1, isNaN(n2) ? null : n2, aile);
+    n++;
+  }
+  if (!n) throw new Error("Kayıt bulunamadı.");
+  rebuildIndex();
+  return n;
+}
+
+/* ---------- BİLEŞENLER ---------- */
+function Badge({ e, short }) {
+  if (!e) return h("span", { className: "text-slate-400" }, "—");
+  const t = ET[e];
+  return h("span", { className: `inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ring-1 whitespace-nowrap ${t.cls}` },
+    h("span", { className: `w-1.5 h-1.5 rounded-full ${t.dot}` }), short ? t.short : t.label);
+}
+function Stat({ icon, label, value, sub, grad }) {
+  return h("div", { className: `rounded-2xl p-4 text-white shadow-lg bg-gradient-to-br ${grad}` },
+    h("div", { className: "flex items-center justify-between" },
+      h("div", { className: "text-xs opacity-90" }, label),
+      h("div", { className: "p-1.5 rounded-lg bg-white/20" }, h(Icon, { name: icon, size: 16 }))),
+    h("div", { className: "text-3xl font-bold tabular-nums mt-1" }, value),
+    sub && h("div", { className: "text-xs opacity-80 mt-0.5" }, sub));
+}
+const inputCls = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-400";
+const Field = ({ label, children }) => h("label", { className: "block" },
+  h("span", { className: "block text-xs font-semibold text-slate-600 mb-1" }, label), children);
+const Card = ({ title, icon, color, children }) => h("div", { className: "bg-white/90 backdrop-blur rounded-2xl border border-white shadow-md p-4 space-y-3" },
+  h("div", { className: `flex items-center gap-2 text-sm font-bold ${color}` }, h(Icon, { name: icon, size: 16 }), title),
+  children);
+
+function App({ init }) {
+  const [ogr, setOgr] = useState(init.ogr || "P3");
+  const [puanStr, setPuanStr] = useState(init.puanStr || "");
+  const [nit, setNit] = useState(init.nit || "");
+  const [sehirler, setSehirler] = useState(init.sehirler || []);
+  const [unvan, setUnvan] = useState(init.unvan || "");
+  const [sartsiz, setSartsiz] = useState(!!init.sartsiz);
+  const [ekGizle, setEkGizle] = useState(!!init.ekGizle);
+  const [showLow, setShowLow] = useState(!!init.showLow);
+  const [liste, setListe] = useState(init.liste || []);
+  const [q, setQ] = useState(init.q || "");
+  const [sort, setSort] = useState(init.sort || "skor");
+  const [strat, setStrat] = useState(init.strat || "dengeli");
+  const [kurumTur, setKurumTur] = useState(init.kurumTur || "Farketmez");
+  const [view, setView] = useState(init.view || "tablo");
+  const [cityQ, setCityQ] = useState("");
+  const [page, setPage] = useState(0);
+  const [note, setNote] = useState("");
+  const [ver, setVer] = useState(0);
+  const [dataInfo, setDataInfo] = useState(CSV_INFO
+    ? `Veri: lisans.csv (${CSV_INFO} kadro kaydı).`
+    : "Örnek veri kullanılıyor. lisans.csv bulunamadı.");
+
+  const snap = useRef(null);
+  snap.current = { ogr, puanStr, nit, sehirler, unvan, sartsiz, ekGizle, showLow, liste, q, sort, strat, kurumTur, view };
+  useEffect(() => { window.claude?.hot?.snapshot?.(() => snap.current); }, []);
+  useEffect(() => { setPage(0); }, [puanStr, ogr, nit, sehirler, unvan, sartsiz, ekGizle, showLow, q, sort, kurumTur, ver]);
+
+  const p = parseFloat(String(puanStr).replace(",", "."));
+  const ok = !isNaN(p) && p > 0 && p <= 100;
+  const P = { ok, p, sehirler, kurumTur, w: STRATEJI[strat].w };
+  const qn = q.trim().toLocaleLowerCase("tr");
+
+  const baseOk = r => {
+    if (nit === "3001" || nit === "2001") return false;
+    if (nit && nit !== "4001" && r.n1 !== +nit) return false;
+    if (sehirler.length && !sehirler.includes(r.il)) return false;
+    if (unvan && r.unvan !== unvan) return false;
+    if (sartsiz && r.n2) return false;
+    if (ekGizle && r.n2) return false;
+    if (qn && !(r.kurum + " " + r.il + " " + r.unvan).toLocaleLowerCase("tr").includes(qn)) return false;
+    return true;
+  };
+  const withE = r => {
+    const diff = ok ? Math.round((p - r.taban) * 100) / 100 : null;
+    const row = { ...r, diff, e: ok ? etiket(diff) : null };
+    row.skor = scoreOf(row, P);
+    return row;
+  };
+  const src = ogr === "P3" ? DATA : [];
+  // Kadro listesi ve il özeti: il toplamı satırları hariç tutulur (yalnızca kurum satırları)
+  const all = src.filter(r => !r.kurum.startsWith("İl geneli") && baseOk(r)).map(withE);
+  const ilAll = all;
+
+  const cmp = (a, b) => {
+    if (sort === "taban") return b.taban - a.taban;
+    if (sort === "kont") return (b.kont - a.kont) || (b.taban - a.taban);
+    if (sort === "il") return a.il.localeCompare(b.il, "tr") || (b.taban - a.taban);
+    return (b.skor - a.skor) || (b.taban - a.taban);
+  };
+  const visible = all.filter(r => !ok || showLow || r.e !== "dusuk").sort(cmp);
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE));
+  const pg = Math.min(page, pages - 1);
+  const pageRows = visible.slice(pg * PAGE, pg * PAGE + PAGE);
+
+  const uygun = ok ? all.filter(r => r.e !== "dusuk") : all;
+  const sumKont = arr => arr.reduce((s, r) => s + r.kont, 0);
+  const avg = uygun.length ? uygun.reduce((s, r) => s + r.taban, 0) / uygun.length : 0;
+  const yuksekArr = ok ? all.filter(r => r.e === "yuksek") : [];
+
+  // İl bazında toplam alım
+  const ilMap = {};
+  ilAll.filter(r => !ok || r.e !== "dusuk").forEach(r => {
+    if (!ilMap[r.il]) ilMap[r.il] = { il: r.il, kont: 0, n: 0 };
+    ilMap[r.il].kont += r.kont;
+    ilMap[r.il].n += 1;
+  });
+  const ilRows = Object.values(ilMap).sort((a, b) => b.kont - a.kont);
+  const ilMax = ilRows.length ? ilRows[0].kont : 1;
+  const ilTotal = ilRows.reduce((s, r) => s + r.kont, 0);
+
+  const listeRows = liste.map(id => BY_ID[id]).filter(Boolean).map(r => {
+    const diff = ok ? Math.round((p - r.taban) * 100) / 100 : null;
+    const row = { ...r, diff, e: ok ? etiket(diff) : null };
+    row.skor = scoreOf(row, P);
+    return row;
+  });
+
+  function addToList(id) {
+    if (liste.includes(id)) return;
+    if (liste.length >= MAX_LIST) { setNote(`Liste en fazla ${MAX_LIST} tercih alabilir.`); return; }
+    setListe([...liste, id]); setNote("");
+  }
+  function removeFromList(id) { setListe(liste.filter(x => x !== id)); }
+  function moveItem(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= liste.length) return;
+    const n = [...liste]; [n[i], n[j]] = [n[j], n[i]]; setListe(n);
+  }
+  function autoSort(mode) {
+    const arr = listeRows.slice();
+    arr.sort(mode === "taban" ? (a, b) => b.taban - a.taban : (a, b) => b.skor - a.skor);
+    setListe(arr.map(r => r.id));
+    setNote(mode === "taban" ? "Liste taban puana göre sıralandı (en rekabetçi üstte)." : "Liste robot skoruna göre sıralandı.");
+  }
+  function toggleSehir(s) {
+    setSehirler(sehirler.includes(s) ? sehirler.filter(x => x !== s) : [...sehirler, s]);
+  }
+
+  const csv = (() => {
+    const head = "Sıra;Skor;ÖSYM Kodu;SB Kodu;Kurum;Unvan;İl;Taban;Tavan";
+    const rows = listeRows.map((r, i) => [i + 1, Math.round(r.skor * 100) + "%", r.osym, r.sb, r.kurum, r.unvan, r.il, fmt(r.taban), fmt(r.tavan)].join(";"));
+    return [head, ...rows].join("\n");
+  })();
+
+  async function copyCsv() {
+    try {
+      await navigator.clipboard.writeText(csv);
+      setNote("Tercih listesi panoya kopyalandı (CSV, noktalı virgül ayraçlı).");
+    } catch (e) {
+      setNote("Panoya kopyalanamadı; aşağıdaki metni elle kopyalayın.");
+    }
+  }
+
+  function loadCsv(file) {
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const n = importCsv(String(rd.result));
+        setVer(v => v + 1);
+        setDataInfo(`Yüklenen dosya: ${n} kadro kaydı. Sayfayı yenilerseniz lisans.csv tekrar yüklenir.`);
+        setNote("");
+      } catch (err) {
+        setNote("CSV okunamadı: " + err.message);
+      }
+    };
+    rd.readAsText(file, "utf-8");
+  }
+
+  const filterPanel = h("aside", { className: "lg:col-span-3 space-y-4 h-fit" },
+    h(Card, { title: "Giriş Paneli", icon: "search", color: "text-indigo-700" },
+      h("div", { className: "rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/50 p-3 space-y-1.5" },
+        h("div", { className: "text-xs font-semibold text-indigo-700 flex items-center gap-1.5" }, h(Icon, { name: "upload", size: 14 }), "Başka bir CSV yüklemek isterseniz"),
+        h("input", { type: "file", accept: ".csv,text/csv", className: "block w-full text-xs", onChange: e => loadCsv(e.target.files[0]) }),
+        h("div", { className: "text-[11px] text-slate-500" }, dataInfo)),
+      h(Field, { label: "Öğrenim Düzeyi" },
+        h("select", { className: inputCls, value: ogr, onChange: e => setOgr(e.target.value) },
+          h("option", { value: "P94" }, "Ortaöğretim (P94)"),
+          h("option", { value: "P93" }, "Ön Lisans (P93)"),
+          h("option", { value: "P3" }, "Lisans (P3)"))),
+      ogr !== "P3" && h("p", { className: "text-xs text-rose-600" }, "Bu veri setinde yalnızca Lisans (P3) kadroları var."),
+      h(Field, { label: "KPSS Puanı" },
+        h("input", { className: inputCls + " text-lg font-semibold", inputMode: "decimal", placeholder: "Örn: 84,56789", value: puanStr, onChange: e => setPuanStr(e.target.value) })),
+      h(Field, { label: "Bölüm / Nitelik Kodu" },
+        h("select", { className: inputCls, value: nit, onChange: e => setNit(e.target.value) },
+          h("option", { value: "" }, "Tümü"),
+          Object.entries(NIT).map(([k, v]) => h("option", { key: k, value: k }, `${k} – ${v}`)))),
+      (nit === "3001" || nit === "2001") && h("p", { className: "text-xs text-rose-600" }, "Bu nitelik için kadro verisi bu dosyada yok."),
+      h(Field, { label: "Kadro Unvanı" },
+        h("select", { className: inputCls, value: unvan, onChange: e => setUnvan(e.target.value) },
+          h("option", { value: "" }, "Tümü"),
+          UNVANLAR.map(u => h("option", { key: u, value: u }, u)))),
+      h("div", { className: "space-y-2" },
+        h("div", { className: "flex items-center justify-between" },
+          h("span", { className: "text-xs font-semibold text-slate-600" }, "Şehirler"),
+          sehirler.length > 0 && h("button", { className: "text-xs text-indigo-600 font-medium", onClick: () => setSehirler([]) }, "Tümünü temizle")),
+        sehirler.length > 0
+          ? h("div", { className: "flex flex-wrap gap-1.5" },
+              sehirler.map((s, i) => h("span", { key: s, className: "inline-flex items-center gap-1 text-xs font-medium bg-indigo-600 text-white rounded-full pl-2.5 pr-1 py-0.5" },
+                `${i + 1}. ${s}`,
+                h("button", { onClick: () => toggleSehir(s), className: "w-4 h-4 rounded-full hover:bg-white/25 leading-none", "aria-label": "Kaldır" }, "×"))))
+          : h("p", { className: "text-[11px] text-slate-400" }, "Hiç il seçilmedi: tüm Türkiye gösteriliyor."),
+        h("input", { className: "w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400", placeholder: "İl ara…", value: cityQ, onChange: e => setCityQ(e.target.value) }),
+        h("div", { className: "max-h-40 overflow-y-auto rounded-lg border border-slate-100 divide-y divide-slate-100" },
+          SEHIRLER.filter(s => s.toLocaleLowerCase("tr").includes(cityQ.trim().toLocaleLowerCase("tr"))).map(s => {
+            const on = sehirler.includes(s);
+            return h("button", { key: s, onClick: () => toggleSehir(s), className: `w-full text-left px-3 py-1.5 text-xs flex justify-between hover:bg-indigo-50 ${on ? "text-indigo-700 font-semibold" : "text-slate-600"}` },
+              h("span", null, s), on && h("span", null, "✓"));
+          }))),
+      h("div", { className: "space-y-2 pt-1" },
+        h("label", { className: "flex items-center gap-2 text-sm" },
+          h("input", { type: "checkbox", className: "accent-indigo-600 w-4 h-4", checked: sartsiz, onChange: e => setSartsiz(e.target.checked) }),
+          "Sadece şartsız kadrolar"),
+        h("label", { className: "flex items-center gap-2 text-sm" },
+          h("input", { type: "checkbox", className: "accent-indigo-600 w-4 h-4", checked: ekGizle, onChange: e => setEkGizle(e.target.checked) }),
+          "Ek nitelik gerektirenleri gizle"),
+        h("label", { className: "flex items-center gap-2 text-sm text-slate-500" },
+          h("input", { type: "checkbox", className: "accent-indigo-600 w-4 h-4", checked: showLow, onChange: e => setShowLow(e.target.checked) }),
+          "Düşük ihtimalli kadroları da göster"))),
+    h(Card, { title: "Tercih Stratejisi", icon: "target", color: "text-violet-700" },
+      h("div", { className: "grid grid-cols-1 gap-2" },
+        Object.entries(STRATEJI).map(([k, s]) => {
+          const active = strat === k;
+          return h("button", {
+            key: k, onClick: () => setStrat(k),
+            className: `text-left rounded-xl p-3 transition ring-2 ${active ? "ring-violet-500 bg-violet-50" : "ring-transparent bg-slate-50 hover:bg-slate-100"}`
+          },
+            h("div", { className: "flex items-center gap-2" },
+              h("span", { className: `w-3 h-3 rounded-full bg-gradient-to-br ${s.renk}` }),
+              h("span", { className: "font-semibold text-sm" }, s.ad)),
+            h("div", { className: "text-xs text-slate-500 mt-0.5 ml-5" }, s.aciklama));
+        })),
+      h(Field, { label: "Tercih edilen kurum türü" },
+        h("select", { className: inputCls, value: kurumTur, onChange: e => setKurumTur(e.target.value) },
+          TURLER.map(t => h("option", { key: t, value: t }, t))))));
+
+  const th = "px-3 py-2.5 text-left text-[11px] font-bold text-indigo-700 uppercase tracking-wide whitespace-nowrap";
+  const td = "px-3 py-2.5 align-middle text-xs";
+
+  const Tab = ({ id, label, icon }) => h("button", {
+    onClick: () => setView(id),
+    className: `inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold transition ${view === id ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow" : "text-slate-600 bg-white hover:bg-slate-100"}`
+  }, h(Icon, { name: icon, size: 14 }), label);
+
+  const searchBar = h("div", { className: "flex flex-wrap items-center gap-2 bg-white/90 rounded-2xl p-2 shadow-md" },
+    h("div", { className: "relative flex-1 min-w-[180px]" },
+      h("span", { className: "absolute left-3 top-2.5 text-indigo-400" }, h(Icon, { name: "search", size: 14 })),
+      h("input", { className: "w-full rounded-xl bg-slate-50 border-0 px-3 py-2 pl-9 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400", placeholder: "Kurum, il veya unvan ara…", value: q, onChange: e => setQ(e.target.value) })),
+    h("select", { className: "rounded-xl bg-slate-50 border-0 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400", value: sort, onChange: e => setSort(e.target.value) },
+      h("option", { value: "skor" }, "Robot skoru"),
+      h("option", { value: "taban" }, "Taban (yüksek→düşük)"),
+      h("option", { value: "kont" }, "Kontenjan (çok→az)"),
+      h("option", { value: "il" }, "İl (A→Z)")));
+
+  const tableCard = h("div", { className: "bg-white rounded-2xl shadow-lg overflow-hidden" },
+    h("div", { className: "overflow-x-auto" },
+      h("table", { className: "w-full text-left min-w-[1000px]" },
+        h("thead", { className: "bg-gradient-to-r from-indigo-50 to-violet-50 border-b border-indigo-100" },
+          h("tr", null,
+            h("th", { className: th }, "Skor"),
+            h("th", { className: th }, "İhtimal"),
+            h("th", { className: th }, "ÖSYM KODU"),
+            h("th", { className: th }, "SB KODU"),
+            h("th", { className: th }, "Kurum"),
+            h("th", { className: th }, "Unvan · İl"),
+            h("th", { className: th + " text-right" }, "Kont."),
+            h("th", { className: th + " text-right" }, "Taban"),
+            h("th", { className: th + " text-right" }, "Fark"),
+            h("th", { className: th })
+          )),
+        h("tbody", { className: "divide-y divide-slate-100" },
+          pageRows.map((r, i) => {
+            const added = liste.includes(r.id);
+            return h("tr", { key: r.id, className: `transition hover:bg-indigo-50/60 ${i % 2 ? "bg-slate-50/40" : ""}` },
+              h("td", { className: td },
+                h("div", { className: "flex items-center gap-2" },
+                  h("div", { className: "w-14 h-2 rounded-full bg-slate-100 overflow-hidden" },
+                    h("div", { className: "h-full bg-gradient-to-r from-indigo-500 to-violet-500", style: { width: `${Math.round(r.skor * 100)}%` } })),
+                  h("span", { className: "font-bold tabular-nums text-indigo-700" }, Math.round(r.skor * 100) + "%"))),
+              h("td", { className: td }, h(Badge, { e: r.e, short: true })),
+              h("td", { className: td + " tabular-nums text-slate-600 font-medium" }, r.osym),
+              h("td", { className: td + " tabular-nums text-slate-600" }, r.sb),
+              h("td", { className: td + " min-w-[240px] max-w-[320px]" },
+                h("div", { className: "font-semibold leading-snug", title: r.kurum }, r.kurum),
+                r.acik && h("div", { className: "text-[10px] text-teal-600 font-medium" }, "Aile hekimliği birimi")),
+              h("td", { className: td + " text-slate-600" },
+                h("div", null, r.unvan),
+                h("div", { className: "text-[11px] text-slate-400 flex items-center gap-0.5" }, h(Icon, { name: "pin", size: 10 }), r.il)),
+              h("td", { className: td + " text-right tabular-nums font-semibold" }, r.kont),
+              h("td", { className: td + " text-right tabular-nums" }, fmt(r.taban)),
+              h("td", { className: td + " text-right tabular-nums font-semibold " + (r.diff == null ? "" : r.diff >= 0 ? "text-emerald-600" : "text-rose-600") }, r.diff == null ? "—" : (r.diff > 0 ? "+" : "") + fmt(r.diff)),
+              h("td", { className: td + " text-right" },
+                h("button", {
+                  disabled: added || liste.length >= MAX_LIST,
+                  onClick: () => addToList(r.id),
+                  title: added ? "Listede" : "Listeye ekle",
+                  className: `inline-flex items-center justify-center w-8 h-8 rounded-xl shadow-sm transition ${added ? "bg-emerald-100 text-emerald-700" : "bg-gradient-to-br from-indigo-500 to-violet-600 text-white hover:scale-105 disabled:opacity-40"}`
+                }, h(Icon, { name: added ? "check" : "plus", size: 15 }))));
+          })))),
+    h("div", { className: "flex items-center justify-between px-4 py-3 bg-slate-50 border-t border-slate-100 text-xs" },
+      h("button", { disabled: pg === 0, onClick: () => setPage(pg - 1), className: "px-3 py-1.5 rounded-lg bg-white shadow-sm ring-1 ring-slate-200 font-medium disabled:opacity-40" }, "← Önceki"),
+      h("span", { className: "text-slate-600 tabular-nums font-medium" }, `Sayfa ${pg + 1} / ${pages}`),
+      h("button", { disabled: pg >= pages - 1, onClick: () => setPage(pg + 1), className: "px-3 py-1.5 rounded-lg bg-white shadow-sm ring-1 ring-slate-200 font-medium disabled:opacity-40" }, "Sonraki →")));
+
+  const ilPanel = h("div", { className: "bg-white rounded-2xl shadow-lg p-5 space-y-4" },
+    h("div", { className: "flex flex-wrap items-end justify-between gap-2" },
+      h("div", null,
+        h("div", { className: "text-xs text-slate-500" }, "Kapsam: " + (unvan || (nit ? NIT[nit] : "tüm memurluklar")) + (sehirler.length ? " · seçili iller" : " · tüm iller")),
+        h("div", { className: "text-3xl font-bold text-indigo-700 tabular-nums" },
+          ilTotal.toLocaleString("tr-TR"),
+          h("span", { className: "text-sm font-medium text-slate-500 ml-2" }, "kadro"))),
+      h("div", { className: "text-xs text-slate-500" }, `${ilRows.length} il · Bir ile tıklayarak filtreye ekleyebilirsiniz`)),
+    ilRows.length === 0 && h("div", { className: "text-sm text-slate-500 text-center py-8" }, ok ? "Bu puanla uygun kadro görünmüyor." : "Gösterilecek kadro yok."),
+    h("div", { className: "space-y-2" },
+      ilRows.map((r, i) => {
+        const on = sehirler.includes(r.il);
+        return h("button", { key: r.il, onClick: () => toggleSehir(r.il), className: `w-full text-left rounded-xl px-3 py-2 transition ring-1 ${on ? "ring-indigo-400 bg-indigo-50" : "ring-slate-100 hover:bg-slate-50"}` },
+          h("div", { className: "flex items-center justify-between text-sm" },
+            h("span", { className: "font-semibold flex items-center gap-2" },
+              h("span", { className: "text-[11px] text-slate-400 w-6 tabular-nums" }, i + 1),
+              r.il),
+            h("span", { className: "tabular-nums font-bold text-indigo-700" }, r.kont.toLocaleString("tr-TR"))),
+          h("div", { className: "mt-1.5 h-2 rounded-full bg-slate-100 overflow-hidden" },
+            h("div", { className: "h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500", style: { width: `${Math.max(3, Math.round(r.kont / ilMax * 100))}%` } })),
+          h("div", { className: "text-[11px] text-slate-500 mt-1" }, `${r.n} kayıt`));
+      })));
+
+  const main = h("section", { className: "lg:col-span-6 space-y-4 min-w-0" },
+    h("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" },
+      h(Stat, { icon: "map", label: "Toplam Uygun Kadro", value: ok ? sumKont(uygun).toLocaleString("tr-TR") : "—", sub: ok ? `${uygun.length} kayıt` : "Puan girin", grad: "from-indigo-500 to-blue-600" }),
+      h(Stat, { icon: "sparkles", label: "Yüksek İhtimalli", value: ok ? sumKont(yuksekArr).toLocaleString("tr-TR") : "—", sub: ok ? `${yuksekArr.length} kayıt` : "", grad: "from-emerald-500 to-teal-600" }),
+      h(Stat, { icon: "users", label: "Ortalama Taban", value: ok && avg ? fmt(avg) : "—", sub: "Uygun kadrolar", grad: "from-fuchsia-500 to-pink-600" })),
+    h("div", { className: "flex flex-wrap gap-2" },
+      h(Tab, { id: "tablo", label: "Kadro listesi", icon: "list" }),
+      h(Tab, { id: "il", label: "İl bazında alım", icon: "map" })),
+    view === "il" ? ilPanel : h("div", { className: "space-y-4" },
+      searchBar,
+      h("div", { className: "text-xs text-slate-600 px-1" },
+        ok ? `${visible.length} kadro gösteriliyor` : "Puanınızı girince kadrolar etiketlenecek ve sıralanacak."),
+      visible.length === 0
+        ? h("div", { className: "bg-white/90 rounded-2xl border border-dashed border-indigo-200 p-8 text-sm text-slate-500 text-center" },
+            ok ? "Filtrelere uyan kadro bulunamadı." : "Başlamak için KPSS puanınızı girin.")
+        : tableCard));
+
+  const side = h("aside", { className: "lg:col-span-3" },
+    h("div", { className: "bg-white rounded-2xl shadow-lg overflow-hidden lg:sticky lg:top-4" },
+      h("div", { className: "bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-4" },
+        h("div", { className: "flex items-center justify-between" },
+          h("div", { className: "font-bold flex items-center gap-2" }, h(Icon, { name: "list", size: 16 }), "Tercih Listem"),
+          h("span", { className: "text-xs font-bold bg-white/20 rounded-full px-2.5 py-1 tabular-nums" }, `${liste.length} / ${MAX_LIST}`)),
+        h("div", { className: "w-full h-2 bg-white/20 rounded-full overflow-hidden mt-3" },
+          h("div", { className: "h-full bg-white transition-all", style: { width: `${(liste.length / MAX_LIST) * 100}%` } }))),
+      h("div", { className: "p-4 space-y-3" },
+        h("div", { className: "grid grid-cols-2 gap-2" },
+          h("button", { onClick: () => autoSort("skor"), disabled: liste.length < 2, className: "inline-flex items-center justify-center gap-1 text-xs font-semibold px-2 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow disabled:opacity-40" },
+            h(Icon, { name: "sparkles", size: 13 }), "Skora göre"),
+          h("button", { onClick: () => autoSort("taban"), disabled: liste.length < 2, className: "text-xs font-semibold px-2 py-2 rounded-xl bg-white ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-40" }, "Tabana göre")),
+        liste.length === 0 && h("div", { className: "text-xs text-slate-400 text-center py-8 rounded-xl bg-slate-50" }, "Kadro satırındaki + ile tercih ekleyin."),
+        h("ol", { className: "space-y-2 max-h-[55vh] overflow-y-auto pr-1" },
+          listeRows.map((r, i) => h("li", { key: r.id, className: "flex items-start gap-2 rounded-xl bg-slate-50 p-2.5 ring-1 ring-slate-100" },
+            h("span", { className: "text-[11px] font-bold text-white bg-gradient-to-br from-indigo-500 to-violet-600 rounded-md px-1.5 py-0.5 mt-0.5" }, i + 1),
+            h("div", { className: "flex-1 min-w-0" },
+              h("div", { className: "text-xs font-semibold leading-snug truncate", title: r.kurum }, r.kurum),
+              h("div", { className: "text-[11px] text-slate-500" }, `${r.unvan} · ${r.il}`),
+              h("div", { className: "text-[11px] mt-0.5" }, h("span", { className: "text-indigo-700 font-semibold" }, `Skor ${Math.round(r.skor * 100)}%`), ` · Taban ${fmt(r.taban)}`)),
+            h("div", { className: "flex flex-col" },
+              h("button", { onClick: () => moveItem(i, -1), disabled: i === 0, className: "p-0.5 text-slate-500 hover:text-indigo-600 disabled:opacity-25", "aria-label": "Yukarı taşı" }, h(Icon, { name: "up", size: 14 })),
+              h("button", { onClick: () => moveItem(i, 1), disabled: i === liste.length - 1, className: "p-0.5 text-slate-500 hover:text-indigo-600 disabled:opacity-25", "aria-label": "Aşağı taşı" }, h(Icon, { name: "down", size: 14 }))),
+            h("button", { onClick: () => removeFromList(r.id), className: "p-1 text-slate-400 hover:text-rose-600", "aria-label": "Kaldır" }, h(Icon, { name: "trash", size: 14 }))))),
+        liste.length > 0 && h("div", { className: "space-y-2 pt-3 border-t border-slate-100" },
+          h("button", { onClick: copyCsv, className: "w-full inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-2.5 rounded-xl bg-slate-900 text-white hover:bg-slate-700" },
+            h(Icon, { name: "copy", size: 14 }), "Listeyi Kopyala (CSV)"),
+          h("textarea", { readOnly: true, rows: 4, value: csv, onFocus: e => e.target.select(), className: "w-full text-[11px] font-mono rounded-xl border border-slate-200 p-2 bg-slate-50" })),
+        note && h("div", { className: "text-xs text-indigo-800 bg-indigo-50 rounded-xl p-2.5 flex gap-1.5" }, h(Icon, { name: "alert", size: 14 }), note))));
+
+  return h("div", { className: "max-w-[1500px] mx-auto p-4 md:p-6" },
+    h("header", { className: "mb-5 rounded-3xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 text-white p-6 shadow-xl flex flex-wrap items-center justify-between gap-4" },
+      h("div", null,
+        h("div", { className: "flex items-center gap-2 text-2xl font-extrabold tracking-tight" }, h(Icon, { name: "award", size: 26 }), "KPSS Memur Atama & Tercih Robotu"),
+        h("p", { className: "text-sm text-white/80 mt-1" }, "ÖSYM KPSS 2026/3 Tablo-3 (Lisans) · Hemşirelik il dağılımı")),
+      h("div", { className: "text-xs bg-white/15 backdrop-blur rounded-2xl px-4 py-2.5 max-w-md" },
+        "⚠ Taban ve tavan puanlar örnek değerlerdir; gerçek geçmiş puanlarla değiştirilmelidir. Sonuçlar tahmini stratejidir, garanti değildir.")),
+    h("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-5" }, filterPanel, main, side));
+}
+
+/* ---------- BAŞLAT ---------- */
+let started = false;
+function start(init) {
+  if (started) return;
+  started = true;
+  if (!window.React || !window.ReactDOM) {
+    document.getElementById("root").innerHTML = '<p class="p-6 text-rose-700">React yüklenemedi. Sayfayı başka bir tarayıcıda veya yenileyerek açın.</p>';
+    return;
+  }
+  ReactDOM.createRoot(document.getElementById("root")).render(h(App, { init: init || {} }));
+}
+// Önce aynı klasördeki lisans.csv'yi dener; bulunamazsa örnek veriyle açılır.
+const boot = init => {
+  fetch("lisans.csv", { cache: "no-cache" })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .then(t => { CSV_INFO = importCsv(t); })
+    .catch(() => {})
+    .then(() => start(init));
+};
+if (window.claude?.hot?.ready) { window.claude.hot.ready(d => boot(d)); setTimeout(() => boot({}), 1500); }
+else boot(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
