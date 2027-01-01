@@ -317,6 +317,7 @@ function App({ init }) {
   const [page, setPage] = useState(0);
   const [note, setNote] = useState("");
   const [open, setOpen] = useState(false);
+  const [dir, setDir] = useState("desc");
   const [ver, setVer] = useState(0);
   const [dataInfo, setDataInfo] = useState(CSV_INFO
     ? `Veri: lisans.csv (${CSV_INFO} kadro kaydı).`
@@ -353,12 +354,30 @@ function App({ init }) {
   const all = src.filter(r => !r.kurum.startsWith("İl geneli") && baseOk(r)).map(withE);
   const ilAll = all;
 
+  // Tüm liste üzerinde sıralama: taban, fark, kontenjan, il veya robot skoru
+  const valOf = r => sort === "taban" ? (r.gercek ? r.taban : null)
+    : sort === "fark" ? (r.diff == null ? null : r.diff)
+    : sort === "kont" ? r.kont
+    : r.skor;
   const cmp = (a, b) => {
-    if (sort === "taban") return b.taban - a.taban;
-    if (sort === "kont") return (b.kont - a.kont) || (b.taban - a.taban);
-    if (sort === "il") return a.il.localeCompare(b.il, "tr") || (b.taban - a.taban);
-    return (b.skor - a.skor) || (b.taban - a.taban);
+    if (sort === "il") {
+      const s1 = a.il.localeCompare(b.il, "tr");
+      return (dir === "asc" ? s1 : -s1) || (b.skor - a.skor);
+    }
+    const va = valOf(a), vb = valOf(b);
+    if (va == null || vb == null) return (va == null ? 1 : 0) - (vb == null ? 1 : 0); // bilinmeyenler sona
+    const d = dir === "asc" ? va - vb : vb - va;
+    return d || (b.skor - a.skor);
   };
+  // Tablo başlığına tıklayınca sıralama (tekrar tıklayınca yön değişir)
+  function toggleSort(key) {
+    if (sort === key) setDir(dir === "asc" ? "desc" : "asc");
+    else { setSort(key); setDir("desc"); }
+  }
+  const sortTh = (label, key, extra) => h("th", {
+    className: th + extra + " cursor-pointer select-none hover:bg-indigo-100",
+    onClick: () => toggleSort(key)
+  }, label + (sort === key ? (dir === "asc" ? " ▲" : " ▼") : ""));
   const visible = all.filter(r => !ok || showLow || r.e !== "dusuk").sort(cmp);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE));
   const pg = Math.min(page, pages - 1);
@@ -543,6 +562,7 @@ function App({ init }) {
     h("select", { className: "rounded-xl bg-slate-50 border-0 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400", value: sort, onChange: e => setSort(e.target.value) },
       h("option", { value: "skor" }, "Robot skoru"),
       h("option", { value: "taban" }, "Taban (yüksek→düşük)"),
+      h("option", { value: "fark" }, "Fark (yüksek→düşük)"),
       h("option", { value: "kont" }, "Kontenjan (çok→az)"),
       h("option", { value: "il" }, "İl (A→Z)")));
 
@@ -579,15 +599,15 @@ function App({ init }) {
       h("table", { className: "w-full text-left min-w-[1000px]" },
         h("thead", { className: "bg-gradient-to-r from-indigo-50 to-violet-50 border-b border-indigo-100" },
           h("tr", null,
-            h("th", { className: th }, "Skor"),
+            sortTh("Skor", "skor", ""),
             h("th", { className: th }, "İhtimal"),
             h("th", { className: th }, "ÖSYM KODU"),
             h("th", { className: th }, "SB KODU"),
             h("th", { className: th }, "Kurum"),
-            h("th", { className: th }, "Unvan · İl"),
-            h("th", { className: th + " text-right" }, "Kont."),
-            h("th", { className: th + " text-right" }, "Taban"),
-            h("th", { className: th + " text-right" }, "Fark"),
+            sortTh("Unvan · İl", "il", ""),
+            sortTh("Kont.", "kont", " text-right"),
+            sortTh("Taban", "taban", " text-right"),
+            sortTh("Fark", "fark", " text-right"),
             h("th", { className: th })
           )),
         h("tbody", { className: "divide-y divide-slate-100" },
